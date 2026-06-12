@@ -26,7 +26,7 @@ public class SecurityHeaderFilter implements Filter {
         http.setHeader("Content-Security-Policy",
                 "default-src 'self'; img-src 'self' data:; "
               + "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-              + "font-src https://fonts.gstatic.com; script-src 'self'");
+              + "font-src https://fonts.gstatic.com; script-src 'self' https://unpkg.com https://cdn.jsdelivr.net");
         
         // Disable browser caching to prevent stale CSRF tokens and stale JS files
         http.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");

@@ -146,14 +146,21 @@ public class DashboardServlet extends HttpServlet {
 
     private List<Map<String, Object>> fetchStocksForSector(Connection c, long sectorId) throws Exception {
         List<Map<String, Object>> stocks = new ArrayList<>();
-        // 종목 수가 많아도 전체 다 반환 (프론트에서 표시 처리)
-        String sql = "SELECT st.stock_name, st.stock_code, st.market "
+        // 정적 매핑과 뉴스 기반 동적 매핑을 모두 포함하여 반환
+        String sql = "SELECT DISTINCT st.stock_name, st.stock_code, st.market "
                    + "FROM stock_master st "
                    + "JOIN sector_stock_map sm ON st.stock_code = sm.stock_code "
                    + "WHERE sm.sector_id = ? "
-                   + "ORDER BY st.stock_name";
+                   + "UNION "
+                   + "SELECT DISTINCT st.stock_name, st.stock_code, st.market "
+                   + "FROM stock_master st "
+                   + "JOIN news_stock_map nsm ON st.stock_code = nsm.stock_code "
+                   + "JOIN news_sector_map nsem ON nsm.group_id = nsem.group_id "
+                   + "WHERE nsem.sector_id = ? "
+                   + "ORDER BY stock_name";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setLong(1, sectorId);
+            ps.setLong(2, sectorId);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     Map<String, Object> s = new HashMap<>();

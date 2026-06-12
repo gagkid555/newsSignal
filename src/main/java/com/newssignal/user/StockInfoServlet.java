@@ -2,8 +2,8 @@ package com.newssignal.user;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
-import com.newssignal.common.DartApiClient;
-import com.newssignal.common.KisApiClient;
+import com.newssignal.common.DartApiService;
+import com.newssignal.common.KisApiService;
 
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
@@ -38,7 +38,7 @@ public class StockInfoServlet extends HttpServlet {
         if ("list".equals(type)) {
             // 1. KIS 현재가
             try {
-                JsonObject kisData = KisApiClient.getStockPrice(code);
+                JsonObject kisData = KisApiService.getInstance().getStockPrice(code);
                 if (kisData != null) {
                     result.add("price", kisData);
                 } else {
@@ -59,9 +59,9 @@ public class StockInfoServlet extends HttpServlet {
                 }
             }
 
-            // 2. DART 재무 정보 (종목코드→corp_code 변환 후 조회)
+            // 2. DART 재무 정보
             try {
-                JsonObject dartFinance = DartApiClient.getFinanceInfo(code);
+                JsonObject dartFinance = DartApiService.getInstance().getFinanceInfo(code);
                 if (dartFinance != null) result.add("finance", dartFinance);
             } catch (Exception e) {
                 System.err.println("[StockInfoServlet] DART getFinanceInfo error for " + code + ": " + e.getMessage());
@@ -69,28 +69,71 @@ public class StockInfoServlet extends HttpServlet {
             }
 
         } else if ("details".equals(type)) {
-            // 1. KIS 일별 차트 데이터
+            // 1. KIS 차트 데이터 (과거 데이터 캐싱)
             try {
-                JsonObject kisChart = KisApiClient.getDailyChartPrice(code);
-                if (kisChart != null) result.add("chart", kisChart);
+                String timeframe = req.getParameter("timeframe");
+                com.google.gson.JsonArray kisChart = KisApiService.getInstance().getChartPrices(code, timeframe);
+                if (kisChart != null) {
+                    JsonObject chartWrapper = new JsonObject();
+                    chartWrapper.addProperty("timeframe", timeframe != null && !timeframe.isEmpty() ? timeframe : "D");
+                    chartWrapper.add("items", kisChart);
+                    result.add("chart", chartWrapper);
+                }
             } catch (Exception e) {
-                System.err.println("[StockInfoServlet] KIS getDailyChartPrice error for " + code + ": " + e.getMessage());
+                System.err.println("[StockInfoServlet] getChartPrices error for " + code + ": " + e.getMessage());
                 result.addProperty("chart_error", e.getMessage());
             }
 
             // 2. DART 기업 개황
             try {
-                JsonObject dartCompany = DartApiClient.getCompanyInfo(code);
+                JsonObject dartCompany = DartApiService.getInstance().getCompanyInfo(code);
                 if (dartCompany != null) result.add("company", dartCompany);
             } catch (Exception e) {
                 System.err.println("[StockInfoServlet] DART getCompanyInfo error for " + code + ": " + e.getMessage());
                 result.addProperty("company_error", e.getMessage());
+            }
+
+            // 3. 네이버 Integration 데이터 (투자지표, 컨센서스, 업종분석, 지분현황 등)
+            try {
+                JsonObject integration = getNaverIntegration(code);
+                if (integration != null) result.add("integration", integration);
+            } catch (Exception e) {
+                System.err.println("[StockInfoServlet] Naver integration error for " + code + ": " + e.getMessage());
+                result.addProperty("integration_error", e.getMessage());
+            }
+
+            // 4. DART 재무 정보 (기존 list 조회용을 details에도 포함)
+            try {
+                JsonObject dartFinance = DartApiService.getInstance().getFinanceInfo(code);
+                if (dartFinance != null) result.add("finance", dartFinance);
+            } catch (Exception e) {
+                System.err.println("[StockInfoServlet] DART getFinanceInfo in details error for " + code + ": " + e.getMessage());
+                result.addProperty("finance_error", e.getMessage());
             }
         }
 
         try (PrintWriter out = resp.getWriter()) {
             out.print(new Gson().toJson(result));
         }
+    }
+
+    private JsonObject getNaverIntegration(String code) {
+        try {
+            java.net.URL url = new java.net.URL("https://m.stock.naver.com/api/stock/" + code + "/integration");
+            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0");
+            conn.setConnectTimeout(3000);
+            conn.setReadTimeout(3000);
+            if (conn.getResponseCode() == 200) {
+                try (java.io.InputStreamReader isr = new java.io.InputStreamReader(conn.getInputStream(), "UTF-8")) {
+                    return new Gson().fromJson(isr, JsonObject.class);
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return null;
     }
 
     private JsonObject getNaverStockBasic(String code) {

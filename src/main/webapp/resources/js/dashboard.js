@@ -431,88 +431,300 @@
           /* 탭 UI */
           var tabStyle     = 'padding:8px 18px; cursor:pointer; border-radius:6px 6px 0 0; font-size:13px; font-weight:700; border:none; margin-right:4px;';
           var activeStyle  = tabStyle + ' background:#3d4e6e; color:#e0e6f0;';
-          var inactiveStyle= tabStyle + ' background:#1a2540; color:#7090b0;';
+          var normalStyle  = tabStyle + ' background:#2a3550; color:#a0b4d0;';
 
-          var html = '<div style="display:flex; border-bottom:2px solid #3d4e6e; margin-bottom:0;">'
-                   + '  <button class="tab-btn" data-target="tab-chart"   style="' + activeStyle   + '">📈 주가 차트</button>'
-                   + '  <button class="tab-btn" data-target="tab-company" style="' + inactiveStyle + '">🏢 기업 정보</button>'
-                   + '</div>'
-                   + '<div style="background:#1e2a40; padding:18px; border-radius:0 0 6px 6px;">'
-                   + '  <div class="tab-content tab-chart" style="display:block; height:260px;">'
-                   + '    <canvas id="chart-' + esc(code) + '"></canvas>'
-                   + '  </div>'
-                   + '  <div class="tab-content tab-company" style="display:none; font-size:14px; line-height:2; color:#c8d8e8;">';
+          var html = '<div style="border-bottom:2px solid #3d4e6e; margin-bottom:16px;">'
+                   + '<button class="tab-btn" data-target="tab-company" style="' + activeStyle + '">기업정보</button>'
+                   + '<button class="tab-btn" data-target="tab-chart"   style="' + normalStyle + '">일봉차트</button>'
+                   + '</div>';
 
-          if (data.company) {
-            var c = data.company;
-            html += buildInfoRow('대표자',   c.ceo_nm);
-            html += buildInfoRow('설립일',   c.est_dt);
-            html += buildInfoRow('업종',     c.induty_nm);
-            html += buildInfoRow('법인구분', c.corp_cls);
-            html += buildInfoRow('주소',     c.adres);
-            if (c.hm_url) {
-              html += '<div><strong style="color:#a0b4d0;">홈페이지:</strong> '
-                    + '<a href="' + esc(c.hm_url) + '" target="_blank" style="color:#4d9eff;">' + esc(c.hm_url) + '</a></div>';
-            }
-          } else {
-            html += '<div style="color:#7090b0;">기업 정보(DART)를 조회할 수 없습니다.</div>';
-          }
+          // 기업정보 탭 (프리미엄 UI)
+          html += '<div class="tab-content tab-company" style="display:block;">';
+          html += renderCompanyDetails(data);
+          html += '</div>';
 
-          html += '  </div></div>';
+          // 차트 탭
+          html += '<div class="tab-content tab-chart" style="display:none; background:#1e2a40; padding:10px; border-radius:6px;">';
+          html += '<div style="margin-bottom:10px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">';
+          html += '<div style="display:flex; gap:4px; font-size:12px;" id="chartTimeframeGrp">';
+          html += '<button class="tf-btn" data-tf="1" style="padding:4px 8px; cursor:pointer; background:#3d4e6e; color:#fff; border:none; border-radius:4px;">1분</button>';
+          html += '<button class="tf-btn" data-tf="5" style="padding:4px 8px; cursor:pointer; background:#2a3550; color:#a0b4d0; border:none; border-radius:4px;">5분</button>';
+          html += '<button class="tf-btn" data-tf="10" style="padding:4px 8px; cursor:pointer; background:#2a3550; color:#a0b4d0; border:none; border-radius:4px;">10분</button>';
+          html += '<button class="tf-btn active" data-tf="D" style="padding:4px 8px; cursor:pointer; background:#ff5470; color:#fff; border:none; border-radius:4px;">일</button>';
+          html += '<button class="tf-btn" data-tf="W" style="padding:4px 8px; cursor:pointer; background:#2a3550; color:#a0b4d0; border:none; border-radius:4px;">주</button>';
+          html += '<button class="tf-btn" data-tf="M" style="padding:4px 8px; cursor:pointer; background:#2a3550; color:#a0b4d0; border:none; border-radius:4px;">월</button>';
+          html += '</div>';
+          html += '<div style="display:flex; gap:8px; font-size:13px; color:#a0b4d0; align-items:center;">';
+          html += '<label style="cursor:pointer;"><input type="radio" name="chartType" value="candle" checked> 캔들</label>';
+          html += '<label style="cursor:pointer;"><input type="radio" name="chartType" value="line"> 선</label>';
+          html += '</div>';
+          html += '</div>';
+          
+          html += '<div style="margin-bottom:10px; display:flex; gap:12px; flex-wrap:wrap; font-size:13px; color:#a0b4d0; padding:4px 8px; background:rgba(0,0,0,0.2); border-radius:4px;">';
+          html += '<label style="cursor:pointer;"><input type="checkbox" id="chkSma5" checked style="margin-right:4px;"> SMA 5</label>';
+          html += '<label style="cursor:pointer;"><input type="checkbox" id="chkSma20" checked style="margin-right:4px;"> SMA 20</label>';
+          html += '<label style="cursor:pointer;"><input type="checkbox" id="chkSma60" checked style="margin-right:4px;"> SMA 60</label>';
+          html += '<label style="cursor:pointer;"><input type="checkbox" id="chkBB" style="margin-right:4px;"> Bollinger Bands</label>';
+          html += '<label style="cursor:pointer;"><input type="checkbox" id="chkRsi" style="margin-right:4px;"> RSI</label>';
+          html += '<span id="chartLoading" style="display:none; color:#ff5470; margin-left:auto;">데이터 로딩 중...</span>';
+          html += '</div>';
+          html += '<div id="stockChartContainer" style="width:100%; height:400px;"></div>';
+          html += '</div>';
+
           detailsDiv.innerHTML = html;
 
-          /* 차트 렌더 */
-          if (data.chart && data.chart.output2 && data.chart.output2.length > 0) {
-            var canvasEl   = document.getElementById('chart-' + code);
-            var ctxCanvas  = canvasEl.getContext('2d');
-            var chartData  = data.chart.output2.slice(0, 60).reverse();
-            var labels     = chartData.map(function (d) {
-              var dt = d.stck_bsop_date;
-              return dt.substring(4, 6) + '/' + dt.substring(6, 8);
-            });
-            var prices     = chartData.map(function (d) { return Number(d.stck_clpr); });
-            var volumes    = chartData.map(function (d) { return Number(d.acml_vol);  });
+          // 차트 렌더링 로직 함수화
+          var lwChart = null, candleSeries = null, lineSeries = null, volumeSeries = null;
+          var sma5Series, sma20Series, sma60Series, bbUpper, bbLower, bbBasis, rsiSeries;
+          var currentChartType = "candle";
+          var currentData = [];
+          var isChartInited = false;
 
-            new Chart(ctxCanvas, {
-              type: 'line',
-              data: {
-                labels: labels,
-                datasets: [{
-                  label: '종가',
-                  data: prices,
-                  borderColor: 'rgba(77, 192, 192, 1)',
-                  backgroundColor: 'rgba(77, 192, 192, 0.08)',
-                  borderWidth: 2,
-                  fill: true,
-                  tension: 0.3,
-                  pointRadius: 2,
-                  yAxisID: 'yPrice'
-                }, {
-                  label: '거래량',
-                  data: volumes,
-                  type: 'bar',
-                  backgroundColor: 'rgba(100, 140, 220, 0.3)',
-                  borderColor: 'rgba(100, 140, 220, 0.6)',
-                  borderWidth: 1,
-                  yAxisID: 'yVol'
-                }]
-              },
-              options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                interaction: { intersect: false, mode: 'index' },
-                plugins: { legend: { labels: { color: '#a0b4d0' } } },
-                scales: {
-                  x:      { ticks: { color: '#7090b0', maxTicksLimit: 10 }, grid: { color: '#2a3550' } },
-                  yPrice: { position: 'left',  ticks: { color: '#a0b4d0' }, grid: { color: '#2a3550' }, beginAtZero: false },
-                  yVol:   { position: 'right', ticks: { color: '#7090b0', display: false }, grid: { drawOnChartArea: false } }
-                }
+          function initChart() {
+            var containerEl = document.getElementById('stockChartContainer');
+            if (typeof LightweightCharts === 'undefined') {
+              containerEl.innerHTML = '<div style="color:#ff5470;">LightweightCharts 라이브러리를 로드하지 못했습니다.</div>';
+              return;
+            }
+            lwChart = LightweightCharts.createChart(containerEl, {
+              layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#a0b4d0' },
+              grid: { vertLines: { color: 'rgba(255, 255, 255, 0.05)' }, horzLines: { color: 'rgba(255, 255, 255, 0.05)' } },
+              crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+              rightPriceScale: { borderColor: 'rgba(255, 255, 255, 0.1)', scaleMargins: { top: 0.1, bottom: 0.3 } },
+              timeScale: { borderColor: 'rgba(255, 255, 255, 0.1)', timeVisible: true }
+            });
+
+            candleSeries = lwChart.addCandlestickSeries({ upColor: '#ff5470', downColor: '#4d9eff', borderVisible: false, wickUpColor: '#ff5470', wickDownColor: '#4d9eff' });
+            lineSeries = lwChart.addLineSeries({ color: '#ff5470', lineWidth: 2, crosshairMarkerVisible: true });
+            volumeSeries = lwChart.addHistogramSeries({ color: '#26a69a', priceFormat: { type: 'volume' }, priceScaleId: 'volume' });
+            lwChart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.75, bottom: 0 } });
+            
+            lineSeries.applyOptions({ visible: false }); // 기본은 캔들
+
+            // 탭이 숨겨진 상태에서 생성시 크기 복구
+            var ro = new ResizeObserver(function(entries) {
+              var cr = entries[0].contentRect;
+              if (cr.width > 0 && cr.height > 0) {
+                lwChart.applyOptions({ width: cr.width, height: cr.height });
+                lwChart.timeScale().fitContent();
               }
             });
-          } else {
-            var canvas = document.getElementById('chart-' + code);
-            if (canvas) canvas.outerHTML = '<div style="color:#7090b0; text-align:center; padding:20px;">차트 데이터 없음 (영업일 외 또는 KIS API 제한)</div>';
+            ro.observe(containerEl);
+            isChartInited = true;
+
+            // 체크박스 이벤트 바인딩
+            document.getElementById('chkSma5').addEventListener('change', updateIndicators);
+            document.getElementById('chkSma20').addEventListener('change', updateIndicators);
+            document.getElementById('chkSma60').addEventListener('change', updateIndicators);
+            document.getElementById('chkBB').addEventListener('change', updateIndicators);
+            document.getElementById('chkRsi').addEventListener('change', updateIndicators);
           }
+
+          function calcSMA(data, period) {
+            var res = [];
+            for (var i = 0; i < data.length; i++) {
+              if (i < period - 1) continue;
+              var sum = 0;
+              for (var j = 0; j < period; j++) sum += data[i - j].close;
+              res.push({ time: data[i].time, value: sum / period });
+            }
+            return res;
+          }
+          function calcBB(data, period, stdDev) {
+            var upper = [], lower = [], basis = [];
+            for (var i = 0; i < data.length; i++) {
+              if (i < period - 1) continue;
+              var sum = 0;
+              for (var j = 0; j < period; j++) sum += data[i - j].close;
+              var avg = sum / period;
+              var sumSq = 0;
+              for (var j = 0; j < period; j++) { var diff = data[i - j].close - avg; sumSq += diff * diff; }
+              var dev = Math.sqrt(sumSq / period);
+              upper.push({ time: data[i].time, value: avg + stdDev * dev });
+              lower.push({ time: data[i].time, value: avg - stdDev * dev });
+              basis.push({ time: data[i].time, value: avg });
+            }
+            return { upper: upper, lower: lower, basis: basis };
+          }
+          function calcRSI(data, period) {
+            var res = []; var gains = 0, losses = 0;
+            for (var i = 1; i < data.length; i++) {
+              var diff = data[i].close - data[i-1].close;
+              if (i <= period) { if (diff >= 0) gains += diff; else losses -= diff; }
+              if (i === period) {
+                var rs = (losses === 0) ? 100 : (gains / period) / (losses / period);
+                res.push({ time: data[i].time, value: 100 - (100 / (1 + rs)) });
+              } else if (i > period) {
+                var gain = diff >= 0 ? diff : 0; var loss = diff < 0 ? -diff : 0;
+                gains = (gains * (period - 1) + gain) / period; losses = (losses * (period - 1) + loss) / period;
+                var rs = losses === 0 ? 100 : gains / losses;
+                res.push({ time: data[i].time, value: losses === 0 ? 100 : 100 - (100 / (1 + rs)) });
+              }
+            }
+            return res;
+          }
+
+          function updateIndicators() {
+            if (!lwChart || currentData.length === 0) return;
+            var cData = currentData;
+            
+            // SMA
+            if (document.getElementById('chkSma5').checked) {
+              if(!sma5Series) sma5Series = lwChart.addLineSeries({ color: '#f39c12', lineWidth: 1, crosshairMarkerVisible: false });
+              sma5Series.setData(calcSMA(cData, 5));
+            } else if (sma5Series) { lwChart.removeSeries(sma5Series); sma5Series = null; }
+            
+            if (document.getElementById('chkSma20').checked) {
+              if(!sma20Series) sma20Series = lwChart.addLineSeries({ color: '#27ae60', lineWidth: 1, crosshairMarkerVisible: false });
+              sma20Series.setData(calcSMA(cData, 20));
+            } else if (sma20Series) { lwChart.removeSeries(sma20Series); sma20Series = null; }
+
+            if (document.getElementById('chkSma60').checked) {
+              if(!sma60Series) sma60Series = lwChart.addLineSeries({ color: '#8e44ad', lineWidth: 1, crosshairMarkerVisible: false });
+              sma60Series.setData(calcSMA(cData, 60));
+            } else if (sma60Series) { lwChart.removeSeries(sma60Series); sma60Series = null; }
+
+            // BB
+            if (document.getElementById('chkBB').checked) {
+              if(!bbUpper) {
+                bbUpper = lwChart.addLineSeries({ color: 'rgba(52,152,219,0.4)', lineWidth: 1, crosshairMarkerVisible: false });
+                bbLower = lwChart.addLineSeries({ color: 'rgba(52,152,219,0.4)', lineWidth: 1, crosshairMarkerVisible: false });
+                bbBasis = lwChart.addLineSeries({ color: 'rgba(52,152,219,0.7)', lineWidth: 1, lineStyle: 2, crosshairMarkerVisible: false });
+              }
+              var bb = calcBB(cData, 20, 2);
+              bbUpper.setData(bb.upper); bbLower.setData(bb.lower); bbBasis.setData(bb.basis);
+            } else if (bbUpper) { lwChart.removeSeries(bbUpper); lwChart.removeSeries(bbLower); lwChart.removeSeries(bbBasis); bbUpper = null; }
+
+            // RSI
+            if (document.getElementById('chkRsi').checked) {
+              if(!rsiSeries) {
+                rsiSeries = lwChart.addLineSeries({ color: '#e74c3c', lineWidth: 1, priceScaleId: 'rsi' });
+                lwChart.priceScale('rsi').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+                lwChart.priceScale('right').applyOptions({ scaleMargins: { top: 0.05, bottom: 0.4 } });
+                lwChart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.65, bottom: 0.25 } });
+              }
+              rsiSeries.setData(calcRSI(cData, 14));
+            } else {
+              if (rsiSeries) { lwChart.removeSeries(rsiSeries); rsiSeries = null; }
+              lwChart.priceScale('right').applyOptions({ scaleMargins: { top: 0.1, bottom: 0.3 } });
+              lwChart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.75, bottom: 0 } });
+            }
+          }
+
+          function renderChartData(chartItems, tf) {
+            if (!isChartInited) initChart();
+            if (!chartItems || chartItems.length === 0) return;
+            
+            // 정렬
+            chartItems.sort(function(a, b) {
+               var tA = a.stck_bsop_date + (a.stck_cntg_hour || "");
+               var tB = b.stck_bsop_date + (b.stck_cntg_hour || "");
+               return tA.localeCompare(tB);
+            });
+
+            var aggregatedData = [];
+            var mergeCount = 1;
+            if (tf === "5") mergeCount = 5;
+            if (tf === "10") mergeCount = 10;
+
+            var tempCandle = null;
+            var tempVol = 0;
+
+            for (var i = 0; i < chartItems.length; i++) {
+              var item = chartItems[i];
+              var open = parseFloat(item.stck_oprc), high = parseFloat(item.stck_hgpr), low = parseFloat(item.stck_lwpr), close = parseFloat(item.stck_prpr || item.stck_clpr || 0), vol = parseFloat(item.cntg_vol || item.acml_vol || 0);
+              
+              var dateStr = item.stck_bsop_date;
+              var isMin = !!item.stck_cntg_hour;
+              var ts;
+              if (isMin) {
+                var hr = item.stck_cntg_hour;
+                ts = new Date(dateStr.substring(0,4)+'-'+dateStr.substring(4,6)+'-'+dateStr.substring(6,8)+'T'+hr.substring(0,2)+':'+hr.substring(2,4)+':00+09:00').getTime() / 1000;
+              } else {
+                ts = dateStr.substring(0,4)+'-'+dateStr.substring(4,6)+'-'+dateStr.substring(6,8);
+              }
+
+              if (!tempCandle) {
+                tempCandle = { time: ts, open: open, high: high, low: low, close: close };
+                tempVol = vol;
+              } else {
+                tempCandle.high = Math.max(tempCandle.high, high);
+                tempCandle.low = Math.min(tempCandle.low, low);
+                tempCandle.close = close;
+                tempVol += vol;
+              }
+
+              if ((i + 1) % mergeCount === 0 || i === chartItems.length - 1) {
+                var color = (tempCandle.close >= tempCandle.open) ? 'rgba(255, 84, 112, 0.5)' : 'rgba(77, 158, 255, 0.5)';
+                aggregatedData.push({
+                  candle: { time: tempCandle.time, open: tempCandle.open, high: tempCandle.high, low: tempCandle.low, close: tempCandle.close },
+                  volume: { time: tempCandle.time, value: tempVol, color: color }
+                });
+                tempCandle = null;
+              }
+            }
+
+            var cData = [], vData = [], lData = [];
+            for (var k=0; k<aggregatedData.length; k++) {
+              cData.push(aggregatedData[k].candle);
+              vData.push(aggregatedData[k].volume);
+              lData.push({ time: aggregatedData[k].candle.time, value: aggregatedData[k].candle.close });
+            }
+            currentData = cData;
+
+            candleSeries.setData(cData);
+            lineSeries.setData(lData);
+            volumeSeries.setData(vData);
+
+            if (currentChartType === "candle") {
+              candleSeries.applyOptions({ visible: true });
+              lineSeries.applyOptions({ visible: false });
+            } else {
+              candleSeries.applyOptions({ visible: false });
+              lineSeries.applyOptions({ visible: true });
+            }
+
+            updateIndicators();
+            lwChart.timeScale().fitContent();
+          }
+
+          // 초기 렌더링
+          if (data.chart && data.chart.items) renderChartData(data.chart.items, "D");
+
+          // UI 이벤트 연동
+          var tfBtns = document.querySelectorAll('.tf-btn');
+          tfBtns.forEach(function(btn) {
+            btn.addEventListener('click', function() {
+              tfBtns.forEach(function(b) { b.style.background='#2a3550'; b.style.color='#a0b4d0'; });
+              this.style.background='#ff5470'; this.style.color='#fff';
+              
+              var tf = this.getAttribute('data-tf');
+              var apiTf = (tf === "5" || tf === "10") ? "1" : tf; // 서버엔 1분으로 요청 후 클라이언트 병합
+
+              document.getElementById('chartLoading').style.display = 'inline-block';
+              fetch(ctx + '/api/stock/info?type=details&code=' + encodeURIComponent(code) + '&timeframe=' + apiTf)
+                .then(function(res) { return res.json(); })
+                .then(function(d) {
+                  document.getElementById('chartLoading').style.display = 'none';
+                  if (d.chart && d.chart.items) renderChartData(d.chart.items, tf);
+                })
+                .catch(function() { document.getElementById('chartLoading').style.display = 'none'; });
+            });
+          });
+
+          var typeRadios = document.querySelectorAll('input[name="chartType"]');
+          typeRadios.forEach(function(r) {
+            r.addEventListener('change', function() {
+              currentChartType = this.value;
+              if (currentChartType === "candle") {
+                candleSeries.applyOptions({ visible: true });
+                lineSeries.applyOptions({ visible: false });
+              } else {
+                candleSeries.applyOptions({ visible: false });
+                lineSeries.applyOptions({ visible: true });
+              }
+            });
+          });
         })
         .catch(function (err) {
           console.error(err);
@@ -569,6 +781,149 @@
   var sortEl   = document.getElementById('issueSort');
   if (filterEl) filterEl.addEventListener('change', renderFilteredIssues);
   if (sortEl)   sortEl.addEventListener('change',   renderFilteredIssues);
+
+  /* ───────────── 프리미엄 기업정보 렌더링 ───────────── */
+  function renderCompanyDetails(data) {
+    var html = '';
+
+    // 헬퍼: 통합 API 데이터에서 특정 코드 값 찾기
+    function getIntegVal(code) {
+      if (!data.integration || !data.integration.totalInfos) return '-';
+      var item = data.integration.totalInfos.find(function(i) { return i.code === code; });
+      return item ? item.value : '-';
+    }
+
+    var marketCap = getIntegVal('marketValue');
+    var per = getIntegVal('per');
+    var pbr = getIntegVal('pbr');
+    var eps = getIntegVal('eps');
+    var forRatio = getIntegVal('foreignRate');
+    var w52High = getIntegVal('highPriceOf52Weeks');
+    var w52Low = getIntegVal('lowPriceOf52Weeks');
+    var divYield = getIntegVal('dividendYieldRatio');
+    var cnsTarget = (data.integration && data.integration.consensusInfo && data.integration.consensusInfo.priceTargetMean) ? data.integration.consensusInfo.priceTargetMean + '원' : '-';
+    var cnsRecomm = (data.integration && data.integration.consensusInfo && data.integration.consensusInfo.recommMean) ? data.integration.consensusInfo.recommMean + ' / 5.0' : '-';
+
+    // 1. 투자지표 & 기업현황 (Grid Metric Cards)
+    html += '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-bottom:16px;">';
+    var metrics = [
+      { label: '시가총액', value: marketCap, icon: '💰' },
+      { label: 'PER', value: per, icon: '📊' },
+      { label: 'PBR', value: pbr, icon: '📈' },
+      { label: 'EPS', value: eps, icon: '💵' },
+      { label: '외국인 지분율', value: forRatio, icon: '🌍' },
+      { label: '배당수익률', value: divYield, icon: '🎁' },
+      { label: '52주 최고', value: w52High, icon: '🔥' },
+      { label: '목표가 (컨센서스)', value: cnsTarget, icon: '🎯' }
+    ];
+    metrics.forEach(function(m) {
+      html += '<div style="background:#2a3550; padding:12px; border-radius:8px; box-shadow:0 2px 4px rgba(0,0,0,0.1); display:flex; flex-direction:column; gap:6px;">'
+            + '<span style="font-size:12px; color:#a0b4d0;">' + m.icon + ' ' + m.label + '</span>'
+            + '<strong style="font-size:15px; color:#e0e6f0;">' + m.value + '</strong>'
+            + '</div>';
+    });
+    html += '</div>';
+
+    // 아코디언 스타일 정의
+    var accStyle = 'background:#1e2a40; border-radius:8px; margin-bottom:10px; overflow:hidden; border:1px solid #2a3550;';
+    var accHeaderStyle = 'padding:14px 16px; font-weight:700; font-size:14px; color:#e0e6f0; border-bottom:1px solid #2a3550; display:flex; align-items:center; gap:8px;';
+    var accBodyStyle = 'padding:16px; font-size:13px; color:#c8d8e8; line-height:1.6;';
+
+    // 2. 기업개요 (DART)
+    html += '<div style="' + accStyle + '"><div style="' + accHeaderStyle + '">🏢 기업개요</div><div style="' + accBodyStyle + '">';
+    if (data.company) {
+      html += buildInfoRow('대표자', data.company.ceo_nm);
+      html += buildInfoRow('설립일', data.company.est_dt);
+      html += buildInfoRow('업종', data.company.induty_nm);
+      html += buildInfoRow('주소', data.company.adres);
+      if (data.company.hm_url) {
+        html += '<div><strong style="color:#a0b4d0;">홈페이지:</strong> <a href="' + esc(data.company.hm_url) + '" target="_blank" style="color:#4d9eff;">' + esc(data.company.hm_url) + '</a></div>';
+      }
+    } else {
+      html += '<div style="color:#7090b0;">기업개요 정보가 없습니다.</div>';
+    }
+    html += '</div></div>';
+
+    // 3. 재무분석 (DART)
+    html += '<div style="' + accStyle + '"><div style="' + accHeaderStyle + '">🧾 최근 재무분석</div><div style="' + accBodyStyle + '">';
+    if (data.finance && data.finance.list && data.finance.list.length > 0) {
+      html += '<table style="width:100%; text-align:right; border-collapse:collapse; margin-top:4px;">';
+      html += '<tr style="border-bottom:1px solid #3d4e6e; color:#a0b4d0;"><th style="text-align:left; padding-bottom:8px;">항목</th><th style="padding-bottom:8px;">당기</th><th style="padding-bottom:8px;">전기</th></tr>';
+      
+      var fmap = {};
+      data.finance.list.forEach(function(f) {
+        if (!fmap[f.account_nm]) fmap[f.account_nm] = { thstrm: '-', frmtrm: '-' };
+        fmap[f.account_nm].thstrm = Number(f.thstrm_amount).toLocaleString() || '-';
+        fmap[f.account_nm].frmtrm = Number(f.frmtrm_amount).toLocaleString() || '-';
+      });
+
+      var allowedAccounts = ['매출액', '영업이익', '당기순이익', '자산총계', '부채총계', '자본총계'];
+      allowedAccounts.forEach(function(acc) {
+        if (fmap[acc]) {
+          html += '<tr style="border-bottom:1px solid rgba(255,255,255,0.05);"><td style="text-align:left; padding:8px 0; color:#e0e6f0;">' + acc + '</td><td style="padding:8px 0;">' + fmap[acc].thstrm + '</td><td style="padding:8px 0; color:#a0b4d0;">' + fmap[acc].frmtrm + '</td></tr>';
+        }
+      });
+      html += '</table><div style="font-size:11px; color:#7090b0; text-align:right; margin-top:6px;">* 단위: 원</div>';
+    } else {
+      html += '<div style="color:#7090b0;">재무 정보를 불러올 수 없습니다.</div>';
+    }
+    html += '</div></div>';
+
+    // 4. 업종분석 (Naver)
+    html += '<div style="' + accStyle + '"><div style="' + accHeaderStyle + '">🏭 동일 업종 비교</div><div style="' + accBodyStyle + '">';
+    if (data.integration && data.integration.industryCompareInfo && data.integration.industryCompareInfo.length > 0) {
+      html += '<div style="display:flex; flex-direction:column; gap:10px;">';
+      data.integration.industryCompareInfo.forEach(function(ind) {
+        var cColor = (ind.compareToPreviousPrice && ind.compareToPreviousPrice.name === 'RISING') ? '#ff5470' : (ind.compareToPreviousPrice && ind.compareToPreviousPrice.name === 'FALLING' ? '#4d9eff' : '#a0b4d0');
+        var sign = (ind.compareToPreviousPrice && ind.compareToPreviousPrice.name === 'RISING') ? '+' : '';
+        html += '<div style="display:flex; justify-content:space-between; padding:10px; background:rgba(0,0,0,0.2); border-radius:6px;">'
+              + '<div><strong style="color:#e0e6f0; font-size:14px;">' + ind.stockName + '</strong></div>'
+              + '<div style="text-align:right;"><div style="color:'+cColor+'; font-weight:700;">' + ind.closePrice + '원</div>'
+              + '<div style="font-size:12px; color:'+cColor+';">' + sign + ind.fluctuationsRatio + '%</div></div>'
+              + '</div>';
+      });
+      html += '</div>';
+    } else {
+      html += '<div style="color:#7090b0;">업종 비교 데이터가 없습니다.</div>';
+    }
+    html += '</div></div>';
+
+    // 5. 섹터(테마) 분석
+    html += '<div style="' + accStyle + '"><div style="' + accHeaderStyle + '">🧩 소속 섹터(테마) 동향</div><div style="' + accBodyStyle + '">';
+    var currentCode = (data.company && data.company.corp_code) || ''; // Not entirely matching ticker, but let's match by name if possible
+    var stockNameFromAnywhere = (data.integration && data.integration.stockName) || '';
+    
+    var mySectors = [];
+    if (typeof allSectorsData !== 'undefined' && stockNameFromAnywhere) {
+      allSectorsData.forEach(function(sec) {
+        var isMember = sec.stocks.some(function(s) { return s.name.indexOf(stockNameFromAnywhere) !== -1 || stockNameFromAnywhere.indexOf(s.name) !== -1; });
+        if (isMember) mySectors.push(sec);
+      });
+    }
+
+    if (mySectors.length > 0) {
+      html += '<div style="display:flex; flex-wrap:wrap; gap:8px;">';
+      mySectors.forEach(function(sec) {
+        var avg = sec.avg || 0;
+        var bg = avg > 0 ? 'rgba(255,84,112,0.1)' : 'rgba(77,158,255,0.1)';
+        var tc = avg > 0 ? '#ff5470' : '#4d9eff';
+        html += '<div style="padding:6px 12px; border-radius:16px; background:'+bg+'; color:'+tc+'; font-size:12px; font-weight:700;">'
+              + sec.name + ' (' + (avg > 0 ? '+' : '') + avg.toFixed(2) + '%)'
+              + '</div>';
+      });
+      html += '</div>';
+    } else {
+      html += '<div style="color:#7090b0;">관련 테마/섹터 정보를 찾을 수 없습니다.</div>';
+    }
+    html += '</div></div>';
+
+    // 6. ESG 항목 (준비중)
+    html += '<div style="' + accStyle + '"><div style="' + accHeaderStyle + '">🌱 ESG 등급</div><div style="' + accBodyStyle + '">';
+    html += '<div style="color:#7090b0;">ESG 데이터는 현재 준비 중입니다. (안정적인 데이터 프로바이더 연동 필요)</div>';
+    html += '</div></div>';
+
+    return html;
+  }
 
   /* ───────────── 실시간 업데이트 (15초 주기) ───────────── */
   function refreshRealtimeData() {
